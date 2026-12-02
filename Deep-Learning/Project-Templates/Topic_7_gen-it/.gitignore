@@ -14,3 +14,7 @@ venv/
 
 # OS
 .DS_Store
+
+# Training / evaluation output that is not part of the record
+models/candidates/
+*.log

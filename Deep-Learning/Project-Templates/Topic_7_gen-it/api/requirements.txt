@@ -1,10 +1,12 @@
-# API tier (deployed on Render.com)
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
-# CPU-only torch keeps the Render build small and free-tier friendly.
-torch==2.4.1
-numpy==1.26.4
-pillow==10.4.0
-supabase==2.7.4
-python-dotenv==1.0.1
+# API tier (Render). The UI never installs this file.
+fastapi==0.163.2
+uvicorn[standard]==0.54.0
+pydantic==2.14.3
+# CPU-only torch keeps the Render build small (same build the checkpoints were trained with).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+numpy==2.5.5
+pillow==13.0.0
+cryptography==51.0.0
+supabase==2.34.1
+python-dotenv==1.2.4

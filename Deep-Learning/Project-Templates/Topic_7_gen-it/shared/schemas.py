@@ -1,172 +1,141 @@
-"""Pydantic request/response models shared by the API and (optionally) the UI.
+"""Pydantic request/response models: the contract between the three clouds.
 
-The contract between the three clouds. "Gen-It" is a **variational autoencoder**
-(VAE): it learns a 2-D latent space over synthetic images, then generates,
-reconstructs, and interpolates in that space. The *shape* of the contract follows
-the base template; the fields swap classification metrics for VAE metrics
-(reconstruction loss / KL / ELBO) and add the generative endpoints.
+The UI imports nothing from here at runtime (it reads plain JSON), but the field
+names below are exactly what it reads, and the API validates against them.
 """
 from __future__ import annotations
 
-from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-
-# ---------------------------------------------------------------------------
-# Datasets
-# ---------------------------------------------------------------------------
-class DatasetCreate(BaseModel):
-    """Request body for POST /datasets."""
-
-    name: str = Field(..., min_length=1, max_length=100)
-    n_rows: int = Field(1500, ge=100, le=20_000)
-    noise: float = Field(0.1, ge=0.0, le=1.0, description="Pixel noise std.")
-    seed: int = Field(42, description="Seed for the synthetic image generator.")
-
-
-class Dataset(BaseModel):
-    """A dataset row as stored in Supabase."""
-
-    id: int
-    name: str
-    n_rows: int
-    img_size: int
-    n_classes: int
-    created_at: datetime
+MAX_BATCH = 64
 
 
 # ---------------------------------------------------------------------------
-# Training
+# Sampling
 # ---------------------------------------------------------------------------
-class TrainRequest(BaseModel):
-    """Request body for POST /train."""
-
-    dataset_id: int
-    lr: float = Field(0.001, gt=0.0, description="Adam learning rate.")
-    batch_size: int = Field(64, ge=1)
-    epochs: int = Field(20, ge=1, le=500)
+class SampleRequest(BaseModel):
+    seed: int = Field(0, ge=0, le=2**31 - 1, description="Seeds every random draw; same seed, same images.")
+    n: int = Field(16, ge=1, le=MAX_BATCH, description="Images per request.")
 
 
-class VAEMetrics(BaseModel):
-    recon_loss: float = Field(..., description="Per-image reconstruction BCE (held-out).")
-    kl: float = Field(..., description="Per-image KL(q(z|x) || N(0, I)).")
-    elbo: float = Field(..., description="Evidence lower bound = -(recon_loss + kl).")
+class DDPMSampleRequest(SampleRequest):
+    steps: int = Field(50, ge=10, le=400, description="Reverse steps (strided from the 400 trained).")
+    n: int = Field(16, ge=1, le=32)
+    trajectory: bool = Field(False, description="Also return snapshots of x_t along the reverse chain.")
 
 
-class Run(BaseModel):
-    """A training-run row as stored in Supabase (metrics only)."""
-
-    id: int
-    dataset_id: int
-    lr: float
-    batch_size: int
-    epochs: int
-    recon_loss: float
-    kl: float
-    elbo: float
-    created_at: datetime
+class GeneratedSample(BaseModel):
+    sample_id: str
+    index: int
+    image_png: str = Field(..., description="base64 PNG (display only; never stored).")
+    pixel_sha256: str
+    manifest: Dict[str, Any]
 
 
-class TrainResponse(BaseModel):
-    run_id: int
-    metrics: VAEMetrics
-
-
-# ---------------------------------------------------------------------------
-# Generation  (sample the prior, or decode a chosen latent point)
-# ---------------------------------------------------------------------------
-class GenerateRequest(BaseModel):
-    run_id: int
-    z: Optional[List[float]] = Field(
-        None, description="Latent coordinates to decode; None samples z ~ N(0, I)."
-    )
-    seed: int = Field(0, description="Sampling seed when z is not given.")
-
-
-class ImageResponse(BaseModel):
-    run_id: int
-    image_png: str = Field(..., description="base64 PNG of the decoded image.")
-    z: List[float] = Field(..., description="The latent point that was decoded.")
+class SampleResponse(BaseModel):
+    model: Literal["vae", "ddpm"]
+    run_name: str
+    checkpoint_sha256: str
+    seed: int
+    n: int
+    steps: Optional[int] = None
+    latency_ms: float
+    logged: bool = Field(..., description="False if the samples could not be persisted (they still exist here).")
+    samples: List[GeneratedSample]
+    trajectory: Optional[List[Dict[str, Any]]] = Field(
+        None, description="[{step, t_fraction, grid_png}] snapshots of the reverse process.")
 
 
 # ---------------------------------------------------------------------------
-# Reconstruction  (encode a sample, then decode it)
+# Reconstruction (VAE only: a DDPM has no encoder to a compact latent)
 # ---------------------------------------------------------------------------
 class ReconstructRequest(BaseModel):
-    run_id: int
-    seed: int = Field(0, description="Seed for the generated input sample.")
-    true_class: Optional[int] = Field(
-        None, ge=0, description="Force the sample's class; None picks one at random."
-    )
+    seed: int = Field(0, ge=0, le=2**31 - 1, description="Seed for the held-out-style inputs.")
+    n: int = Field(8, ge=1, le=32)
+    true_class: Optional[int] = Field(None, ge=0, le=3, description="Force one shape class.")
+
+
+class ReconstructPair(BaseModel):
+    input_png: str
+    recon_png: str
+    class_name: str
+    recon_mse: float
 
 
 class ReconstructResponse(BaseModel):
-    run_id: int
-    input_png: str = Field(..., description="base64 PNG of the (synthetic) input.")
-    recon_png: str = Field(..., description="base64 PNG of the reconstruction.")
-    z: List[float] = Field(..., description="Posterior mean latent of the input.")
-    recon_mse: float = Field(..., description="Mean squared reconstruction error.")
-    image_sha256: str = Field(..., description="Hash of the input image (no pixels stored).")
-    true_class: Optional[str] = None
+    run_name: str
+    pairs: List[ReconstructPair]
+    mean_recon_mse: float
 
 
 # ---------------------------------------------------------------------------
-# Interpolation  (walk a straight line between two latents)
+# Evaluation / runs
 # ---------------------------------------------------------------------------
-class InterpolateRequest(BaseModel):
-    run_id: int
-    seed_a: int = Field(0, description="Seed for the first endpoint sample.")
-    seed_b: int = Field(1, description="Seed for the second endpoint sample.")
-    class_a: Optional[int] = Field(None, ge=0)
-    class_b: Optional[int] = Field(None, ge=0)
-    steps: int = Field(8, ge=2, le=32, description="Number of frames along the line.")
-
-
-class InterpolateResponse(BaseModel):
-    run_id: int
-    frames: List[str] = Field(..., description="base64 PNGs from endpoint a to b.")
-    z_a: List[float]
-    z_b: List[float]
+class EvaluationResponse(BaseModel):
+    evaluation: Optional[Dict[str, Any]] = Field(None, description="docs/experiments/evaluation.json")
+    runs: List[Dict[str, Any]]
+    runs_source: Literal["supabase", "repo"]
 
 
 # ---------------------------------------------------------------------------
-# Latent scatter  (encode a batch to visualise the latent space)
+# Audit
 # ---------------------------------------------------------------------------
-class LatentScatterRequest(BaseModel):
-    run_id: int
-    n_points: int = Field(200, ge=10, le=2000)
-    seed: int = Field(123)
+class SampleRow(BaseModel):
+    sample_id: str
+    model: str
+    run_name: str
+    seed: int
+    batch_size: int
+    idx: int
+    steps: Optional[int] = None
+    pixel_sha256: str
+    thumb_b64: str
+    created_at: Optional[str] = None
 
 
-class LatentPoint(BaseModel):
-    z: List[float]
-    label: int
-    class_name: str
+class Verification(BaseModel):
+    schema_ok: bool
+    schema_errors: List[str]
+    signature_valid: bool = Field(..., description="Signature verifies over the canonical claim.")
+    signed_by_this_service: bool = Field(..., description="...and the key is this service's published key.")
+    checkpoint_matches_served: bool = Field(..., description="The named checkpoint is the one this service runs.")
+    reproduced: Optional[bool] = Field(None, description="Re-running the sampler gives the same pixel hash.")
+    reproduced_png: Optional[str] = None
 
 
-class LatentScatterResponse(BaseModel):
-    run_id: int
-    points: List[LatentPoint]
-    latent_dim: int
+class AuditResponse(BaseModel):
+    sample: SampleRow
+    manifest: Dict[str, Any]
+    verification: Verification
+
+
+class VerifyRequest(BaseModel):
+    manifest: Dict[str, Any]
+    pixel_sha256: Optional[str] = Field(None, description="Hash of an image you hold, to check the binding.")
+
+
+class VerifyResponse(BaseModel):
+    verification: Verification
+    binding: Optional[bool] = Field(None, description="pixel_sha256 given and equal to the manifest's asset hash.")
 
 
 # ---------------------------------------------------------------------------
-# Meta / Ops
+# Ops
 # ---------------------------------------------------------------------------
-class ClassesResponse(BaseModel):
-    classes: List[str]
-    n_classes: int
-
-
 class Health(BaseModel):
-    status: str
-    model_loader: bool
-    supabase: bool
+    status: Literal["ok", "degraded"]
+    models_loaded: Dict[str, bool]
+    supabase: Dict[str, Any]
+    signing_key_persistent: bool
+    uptime_s: float
 
 
 class Version(BaseModel):
     git_sha: str
     torch_version: str
     supabase_project_ref: Optional[str]
+    checkpoints: Dict[str, Dict[str, Any]]
+    public_key: str
+    key_id: str
