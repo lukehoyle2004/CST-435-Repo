@@ -1,0 +1,137 @@
+{
+  "n_samples": 1000,
+  "n_real": 1000,
+  "real_reference": {
+    "noise": 0.05,
+    "seed": 4242
+  },
+  "real_second_set": {
+    "noise": 0.05,
+    "seed": 777
+  },
+  "ddpm_steps": 100,
+  "feature_extractor": "inception-v3-compat",
+  "isc_splits": 10,
+  "torch_fidelity_version": "0.4.0",
+  "torch_version": "2.15.0+cpu",
+  "bootstrap": {
+    "n_resamples": 100,
+    "level": 0.95,
+    "method": "percentile"
+  },
+  "models": {
+    "vae": {
+      "fid": 181.17703365523482,
+      "isc": 2.856606424138996,
+      "fid_ci": [
+        182.02855765178177,
+        189.00559369907268
+      ],
+      "isc_ci": [
+        2.7658734859226133,
+        2.9380742635055874
+      ],
+      "ms_per_image": 0.09,
+      "run_name": "vae-s0-ep40-z4",
+      "checkpoint_sha256": "e25dc3383ad2a7cd6675da2b9bc43070fcc08c0daf143ab6555691d4dc7594c9",
+      "latent_dim": 4,
+      "heldout_elbo": -93.97360229492188
+    },
+    "ddpm": {
+      "fid": 12.673741331666577,
+      "isc": 3.1855794310841494,
+      "fid_ci": [
+        14.218044480126958,
+        18.6247726607721
+      ],
+      "isc_ci": [
+        3.076800716156255,
+        3.2641450540966983
+      ],
+      "ms_per_image": 168.24,
+      "run_name": "ddpm-s0-ep25",
+      "checkpoint_sha256": "acfefd1c163ec1fdfbce61b03330d941fab01f01f18f187548c3c4ddd6086a52"
+    },
+    "real (independent set)": {
+      "fid": 5.28584298259625,
+      "isc": 3.1553648883098906,
+      "fid_ci": [
+        8.00152571146386,
+        9.73770182339777
+      ],
+      "isc_ci": [
+        3.0955793729725416,
+        3.225755602367473
+      ]
+    }
+  },
+  "vae_ablation": {
+    "vae-s0-ep40": {
+      "fid": 219.80118862211944,
+      "isc": 3.0539300843935493,
+      "fid_ci": [
+        219.09724450530834,
+        228.31220625942242
+      ],
+      "isc_ci": [
+        2.928244342830614,
+        3.1375701539898233
+      ],
+      "ms_per_image": 0.08,
+      "run_name": "vae-s0-ep40",
+      "checkpoint_sha256": "e6080904bea009e3fdb51c2a13a431d19b1c73ff6069c97768179bc4d7e4feaf",
+      "latent_dim": 16,
+      "heldout_elbo": -94.32160949707031
+    },
+    "vae-s0-ep40-z2": {
+      "fid": 190.44937722526467,
+      "isc": 2.495679765395878,
+      "fid_ci": [
+        188.70494387692577,
+        200.2087354792575
+      ],
+      "isc_ci": [
+        2.4062322028020553,
+        2.5932790194587065
+      ],
+      "ms_per_image": 0.1,
+      "run_name": "vae-s0-ep40-z2",
+      "checkpoint_sha256": "3779fdbbb6c732153c74a1c600481b95f25b1611706a3aeb39a3e4c956033560",
+      "latent_dim": 2,
+      "heldout_elbo": -107.78153228759766
+    },
+    "vae-s0-ep40-z4": {
+      "fid": 181.17703365523482,
+      "isc": 2.856606424138996,
+      "fid_ci": [
+        182.02855765178177,
+        189.00559369907268
+      ],
+      "isc_ci": [
+        2.7658734859226133,
+        2.9380742635055874
+      ],
+      "ms_per_image": 0.09,
+      "run_name": "vae-s0-ep40-z4",
+      "checkpoint_sha256": "e25dc3383ad2a7cd6675da2b9bc43070fcc08c0daf143ab6555691d4dc7594c9",
+      "latent_dim": 4,
+      "heldout_elbo": -93.97360229492188
+    }
+  },
+  "ci_reference": {
+    "n": 200,
+    "ddpm_steps": 50,
+    "tolerance_rel": 0.1,
+    "values": {
+      "vae": {
+        "fid": 193.326,
+        "isc": 2.6252
+      },
+      "ddpm": {
+        "fid": 31.686,
+        "isc": 2.9564
+      }
+    }
+  },
+  "reading": "The DDPM (FID 12.7) is close to the real-vs-real floor (5.3, two independent real sets of the same size); every VAE is more than ten times worse (181-220). That gap is far larger than any bootstrap interval, so the ranking is not a sampling accident. The Inception Score barely separates anything: real data, the DDPM and the 16-d VAE all sit near 3.1, and the 16-d VAE's tangled multi-bar samples score HIGHER than the cleaner 2-d VAE. On bars and squares, IS rewards whatever looks like a confident, varied ImageNet object; it is reported but should not be trusted here. Bootstrap FID intervals sit above the point estimate because resampling with replacement duplicates rows and shrinks the covariance; read their width, not their position."
+}
