@@ -1,0 +1,45 @@
+# GenStudio (Topic 7): the pytest suite plus a reproduction of the FID / IS
+# reference evaluation, on every push and pull request that touches the project.
+# No Supabase secrets are configured, so the live round-trip test skips and the
+# API runs against the in-memory FakeDB; the models are the committed checkpoints.
+name: GenStudio tests
+
+on:
+  push:
+    paths:
+      - "Deep-Learning/Project-Templates/Topic_7_gen-it/**"
+      - ".github/workflows/genstudio-tests.yml"
+  pull_request:
+    paths:
+      - "Deep-Learning/Project-Templates/Topic_7_gen-it/**"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Deep-Learning/Project-Templates/Topic_7_gen-it
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"   # matches PYTHON_VERSION in render.yaml
+          cache: pip
+          cache-dependency-path: Deep-Learning/Project-Templates/Topic_7_gen-it/requirements-dev.txt
+
+      - name: Install dependencies (CPU-only torch)
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-dev.txt
+
+      - name: Run pytest
+        run: pytest -q
+
+      - name: Cache the Inception-v3 weights torch-fidelity uses
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/torch/hub/checkpoints
+          key: torch-fidelity-inception-v3-compat
+
+      - name: Reproduce the FID / IS reference evaluation
+        run: python -m scripts.evaluate --check

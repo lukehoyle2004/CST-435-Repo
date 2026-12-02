@@ -1,38 +1,44 @@
-"""Supabase round-trip test.
+"""Live Supabase round trip: sample -> gs_samples + provenance_manifests -> read back -> verify.
 
-Inserts a fixture dataset, trains against it, and confirms a run row was written.
-Skipped automatically unless real Supabase credentials are present, so the suite
-still passes offline. Run it against a real (throwaway) project with:
+Skipped unless SUPABASE_URL and SUPABASE_SERVICE_KEY are set (in .env or the
+environment), so CI without secrets stays green. Rows are written with
+source='test' (hidden from the audit tab) and deleted afterwards.
 
-    SUPABASE_URL=... SUPABASE_SERVICE_KEY=... pytest tests/test_supabase_roundtrip.py
+    pytest tests/test_supabase_roundtrip.py -v
 """
 from __future__ import annotations
 
+import os
+
 import pytest
 
-from tests.conftest import has_supabase_creds
+from shared import provenance
 
 pytestmark = pytest.mark.skipif(
-    not has_supabase_creds(), reason="No live Supabase credentials in environment."
-)
+    not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_KEY")),
+    reason="no live Supabase credentials")
 
 
-def test_dataset_train_run_roundtrip():
+def test_sample_manifest_roundtrip_through_supabase():
     from fastapi.testclient import TestClient
 
-    from api.main import app
+    from api import db, main
 
-    with TestClient(app) as c:
-        ds = c.post(
-            "/datasets", json={"name": "roundtrip", "n_rows": 600, "noise": 0.1}
-        ).json()
-        resp = c.post(
-            "/train",
-            json={"dataset_id": ds["id"], "lr": 0.001, "batch_size": 64, "epochs": 10},
-        )
-        assert resp.status_code == 200
-        run_id = resp.json()["run_id"]
-
-        got = c.get(f"/runs/{run_id}")
-        assert got.status_code == 200
-        assert got.json()["dataset_id"] == ds["id"]
+    with TestClient(main.app) as c:
+        out = c.post("/sample_vae", json={"seed": 424242, "n": 2}).json()
+        ids = [s["sample_id"] for s in out["samples"]]
+        try:
+            assert out["logged"] is True
+            for s in out["samples"]:
+                row = db.get_sample(s["sample_id"])
+                assert row["pixel_sha256"] == s["pixel_sha256"] and len(row["thumb_b64"]) == 68
+                stored = db.get_manifest(s["sample_id"])
+                # jsonb reorders keys; the signature is over the canonical (sorted) form
+                assert stored == s["manifest"]
+                assert provenance.verify_signature(stored, main.STATE["public_key"])
+            audit = c.get(f"/samples/{ids[0]}", params={"reproduce": True}).json()
+            assert audit["verification"]["reproduced"] is True
+            assert db.find_by_pixel_hash(out["samples"][0]["pixel_sha256"])
+        finally:
+            db.delete_samples(ids)
+        assert db.get_sample(ids[0]) is None and db.get_manifest(ids[0]) is None  # cascade

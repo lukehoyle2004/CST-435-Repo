@@ -1,102 +1,136 @@
-"""Shared pytest fixtures.
+"""Shared fixtures.
 
-The schema, health, and numerical tests run WITHOUT any cloud access by stubbing
-the db module with an in-memory store. The Supabase round-trip test is skipped
-unless real credentials are present, so `pytest` stays green in CI/offline.
+The API is tested against the REAL committed checkpoints (models/*.pt) -- they
+are small, so there is no stand-in model. What is replaced is the database:
+
+* ``client`` swaps api.db for ``FakeDB``, an in-memory store with the same
+  function signatures that also enforces the CHECK constraints of
+  db/migrations/001_init.sql, so a row the real database would reject fails here.
+* ``outage`` makes every database call raise, to test graceful degradation.
+
+The signing key is fixed for the session, so manifests made in one test verify
+in another (as they would across requests on one Render instance).
 """
 from __future__ import annotations
 
+import base64
 import os
+import re
+import uuid
+from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+TEST_KEY_B64 = base64.b64encode(bytes(range(32))).decode()  # deterministic test-only key
+os.environ.setdefault("GENSTUDIO_SIGNING_KEY", TEST_KEY_B64)
+os.environ["GS_SOURCE"] = "test"
+os.environ.setdefault("TORCH_NUM_THREADS", "2")
+
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+DB_FUNCS = ("configured", "ping", "insert_samples", "recent_samples", "get_sample", "get_manifest", "list_runs")
+
+
+class FakeDB:
+    """In-memory gs_samples / provenance_manifests / gs_runs with the migration's constraints."""
+
+    def __init__(self):
+        self.samples: dict[str, dict] = {}
+        self.manifests: dict[str, dict] = {}
+
+    def configured(self):
+        return True
+
+    def ping(self):
+        return {"ok": True, "configured": True, "latency_ms": 1.0, "error": None}
+
+    def insert_samples(self, samples, manifests):
+        allowed = {"sample_id", "model", "run_name", "seed", "batch_size", "idx", "steps",
+                   "pixel_sha256", "thumb_b64", "source"}
+        for s in samples:
+            assert set(s) <= allowed, f"unexpected column(s) {set(s) - allowed}"  # no pixel column exists
+            uuid.UUID(s["sample_id"])
+            assert s["sample_id"] not in self.samples
+            assert s["model"] in ("vae", "ddpm")
+            assert 1 <= s["batch_size"] <= 64 and 0 <= s["idx"] < s["batch_size"]
+            assert s["steps"] is None or 1 <= s["steps"] <= 1000
+            assert HEX64.match(s["pixel_sha256"])
+            assert len(s["thumb_b64"]) == 68
+            assert s["source"] in ("api", "test")
+        for m in manifests:
+            assert m["sample_id"] in {s["sample_id"] for s in samples} | set(self.samples)  # FK
+            assert m["manifest"]["sample_id"] == m["sample_id"]  # CHECK
+            assert re.fullmatch(r"[0-9a-f]{16}", m["key_id"])
+        for s in samples:
+            self.samples[s["sample_id"]] = {**s, "created_at": "2026-12-01T00:00:00+00:00"}
+        for m in manifests:
+            self.manifests[m["sample_id"]] = m
+
+    def recent_samples(self, limit=50, model=None):
+        rows = [s for s in self.samples.values() if model in (None, s["model"])]
+        return rows[::-1][:limit]
+
+    def get_sample(self, sample_id):
+        return self.samples.get(sample_id)
+
+    def get_manifest(self, sample_id):
+        m = self.manifests.get(sample_id)
+        return m["manifest"] if m else None
+
+    def list_runs(self):
+        return []
+
+
+def _client(monkeypatch, patch):
+    from fastapi.testclient import TestClient
+
+    from api import main
+
+    patch()
+    return TestClient(main.app)
 
 
 @pytest.fixture
 def client(monkeypatch):
-    """A TestClient with the Supabase layer stubbed by an in-memory fake."""
-    from fastapi.testclient import TestClient
-
     from api import db
 
-    store = {
-        "datasets": {},
-        "runs": {},
-        "artifacts": {},
-        "image_metadata": [],
-    }
-    counters = {"datasets": 0, "runs": 0}
+    fake = FakeDB()
 
-    def insert_dataset(name, n_rows, img_size, n_classes, noise, seed):
-        counters["datasets"] += 1
-        row = {
-            "id": counters["datasets"],
-            "name": name,
-            "n_rows": n_rows,
-            "img_size": img_size,
-            "n_classes": n_classes,
-            "noise": noise,
-            "seed": seed,
-            "created_at": "2026-01-01T00:00:00+00:00",
-        }
-        store["datasets"][row["id"]] = row
-        return row
+    def patch():
+        for name in DB_FUNCS:
+            monkeypatch.setattr(db, name, getattr(fake, name))
 
-    def get_dataset(dataset_id):
-        return store["datasets"].get(dataset_id)
-
-    def insert_run(dataset_id, lr, batch_size, epochs, metrics, model_b64):
-        counters["runs"] += 1
-        row = {
-            "id": counters["runs"],
-            "dataset_id": dataset_id,
-            "lr": lr,
-            "batch_size": batch_size,
-            "epochs": epochs,
-            "recon_loss": metrics["recon_loss"],
-            "kl": metrics["kl"],
-            "elbo": metrics["elbo"],
-            "created_at": "2026-01-01T00:00:00+00:00",
-        }
-        store["runs"][row["id"]] = row
-        store["artifacts"][row["id"]] = model_b64
-        return row
-
-    def get_run(run_id):
-        return store["runs"].get(run_id)
-
-    def get_run_artifact(run_id):
-        return store["artifacts"].get(run_id)
-
-    def latest_runs(limit=50):
-        return list(store["runs"].values())[-limit:][::-1]
-
-    def insert_image_metadata(run_id, sha256, width, height, recon_mse):
-        row = {
-            "id": len(store["image_metadata"]) + 1,
-            "run_id": run_id,
-            "sha256": sha256,
-            "width": width,
-            "height": height,
-            "recon_mse": recon_mse,
-        }
-        store["image_metadata"].append(row)
-        return row
-
-    monkeypatch.setattr(db, "ping", lambda: True)
-    monkeypatch.setattr(db, "insert_dataset", insert_dataset)
-    monkeypatch.setattr(db, "get_dataset", get_dataset)
-    monkeypatch.setattr(db, "insert_run", insert_run)
-    monkeypatch.setattr(db, "get_run", get_run)
-    monkeypatch.setattr(db, "get_run_artifact", get_run_artifact)
-    monkeypatch.setattr(db, "latest_runs", latest_runs)
-    monkeypatch.setattr(db, "insert_image_metadata", insert_image_metadata)
-
-    from api.main import app
-
-    with TestClient(app) as c:
-        c._store = store  # expose for assertions
+    with _client(monkeypatch, patch) as c:
+        c.store = fake
         yield c
 
 
-def has_supabase_creds() -> bool:
-    return bool(os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_KEY"))
+@pytest.fixture
+def outage(monkeypatch):
+    """Supabase configured but unreachable: every call raises."""
+    from api import db
+
+    def down(*_a, **_k):
+        raise ConnectionError("supabase unreachable at https://secret-ref.supabase.co")
+
+    def patch():
+        monkeypatch.setattr(db, "configured", lambda: True)
+        for name in ("insert_samples", "recent_samples", "get_sample", "get_manifest", "list_runs"):
+            monkeypatch.setattr(db, name, down)
+        monkeypatch.setattr(db, "ping", lambda: {"ok": False, "configured": True, "latency_ms": None,
+                                                "error": "ConnectionError"})
+
+    with _client(monkeypatch, patch) as c:
+        yield c
+
+
+def decode_png(b64: str):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    return np.array(Image.open(io.BytesIO(base64.b64decode(b64))))
