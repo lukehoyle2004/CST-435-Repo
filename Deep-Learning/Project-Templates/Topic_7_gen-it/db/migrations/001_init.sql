@@ -86,3 +86,8 @@ drop policy if exists "anon read gs_samples" on gs_samples;
 create policy "anon read gs_samples" on gs_samples for select to anon using (true);
 drop policy if exists "anon read provenance_manifests" on provenance_manifests;
 create policy "anon read provenance_manifests" on provenance_manifests for select to anon using (true);
+
+-- Newer Supabase projects can be created without automatic Data API grants on new
+-- tables; grant explicitly so the API (service_role) and the audit tab (anon) see them.
+grant select on gs_runs, gs_samples, provenance_manifests to anon;
+grant all    on gs_runs, gs_samples, provenance_manifests to service_role;

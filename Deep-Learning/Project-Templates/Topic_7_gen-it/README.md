@@ -22,9 +22,9 @@ answer the two questions every generative product should be able to answer:
 
 | Tier | Platform | URL |
 |------|----------|-----|
-| **UI** | Streamlit Community Cloud | ⟨to fill after deploy⟩ |
-| **API** | Render (FastAPI) | ⟨to fill after deploy⟩ · [`/docs`](⟨api⟩/docs) |
-| **Data** | Supabase (Postgres) | ⟨to fill after deploy⟩ |
+| **UI** | Streamlit Community Cloud | https://genstudio-luke.streamlit.app |
+| **API** | Render (FastAPI) | https://genstudio-api.onrender.com · [`/docs`](https://genstudio-api.onrender.com/docs) · [`/healthz`](https://genstudio-api.onrender.com/healthz) |
+| **Data** | Supabase (Postgres) | https://wsapbpezfcbiiaqhtxre.supabase.co (project `genstudio`; tables `gs_runs`, `gs_samples`, `provenance_manifests`) |
 | **Video walkthrough** | | ⟨to fill⟩ |
 
 | Document | |
