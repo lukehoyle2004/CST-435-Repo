@@ -25,7 +25,7 @@ answer the two questions every generative product should be able to answer:
 | **UI** | Streamlit Community Cloud | https://genstudio-luke.streamlit.app |
 | **API** | Render (FastAPI) | https://genstudio-api.onrender.com · [`/docs`](https://genstudio-api.onrender.com/docs) · [`/healthz`](https://genstudio-api.onrender.com/healthz) |
 | **Data** | Supabase (Postgres) | https://wsapbpezfcbiiaqhtxre.supabase.co (project `genstudio`; tables `gs_runs`, `gs_samples`, `provenance_manifests`) |
-| **Video walkthrough** | | ⟨to fill⟩ |
+| **Video walkthrough** | YouTube | https://youtu.be/IDcDRs48v-E |
 
 | Document | |
 |---|---|
