@@ -25,8 +25,10 @@ COLS = ("run_name", "model", "seed", "lr", "batch_size", "epochs", "n_params", "
 def main() -> None:
     runs = json.loads((ROOT / "docs/experiments/runs.json").read_text())
     ev_path = ROOT / "docs/experiments/evaluation.json"
-    ev = json.loads(ev_path.read_text())["models"] if ev_path.exists() else {}
-    by_run = {r["run_name"]: r for r in ev.values() if "run_name" in r}
+    ev_all = json.loads(ev_path.read_text()) if ev_path.exists() else {}
+    # deployed models first, then the VAE latent-size ablation (same evaluation, same n)
+    scored = list(ev_all.get("vae_ablation", {}).values()) + list(ev_all.get("models", {}).values())
+    by_run = {r["run_name"]: r for r in scored if "run_name" in r}
     for r in runs:
         row = {k: r[k] for k in COLS}
         if r["run_name"] in by_run:
