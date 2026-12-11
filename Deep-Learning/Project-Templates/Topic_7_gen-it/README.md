@@ -22,6 +22,7 @@ answer the two questions every generative product should be able to answer:
 
 | Tier | Platform | URL |
 |------|----------|-----|
+| **Source code** | GitHub | https://github.com/lukehoyle2004/CST-435-Repo/tree/main/Deep-Learning/Project-Templates/Topic_7_gen-it |
 | **UI** | Streamlit Community Cloud | https://genstudio-luke.streamlit.app |
 | **API** | Render (FastAPI) | https://genstudio-api.onrender.com · [`/docs`](https://genstudio-api.onrender.com/docs) · [`/healthz`](https://genstudio-api.onrender.com/healthz) |
 | **Data** | Supabase (Postgres) | https://wsapbpezfcbiiaqhtxre.supabase.co (project `genstudio`; tables `gs_runs`, `gs_samples`, `provenance_manifests`) |
@@ -29,11 +30,11 @@ answer the two questions every generative product should be able to answer:
 
 | Document | |
 |---|---|
-| ELBO and DDPM derivations | [docs/THEORY.md](docs/THEORY.md) |
-| Model card | [MODEL_CARD.md](MODEL_CARD.md) |
-| Dataset card | [docs/DATASET_CARD.md](docs/DATASET_CARD.md) |
-| Ethics and worldview reflection | [docs/ETHICS.md](docs/ETHICS.md) |
-| Individual contribution | [docs/CONTRIBUTION.md](docs/CONTRIBUTION.md) |
+| ELBO and DDPM derivations | [docs/THEORY.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/THEORY.md) |
+| Model card | [MODEL_CARD.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/MODEL_CARD.md) |
+| Dataset card | [docs/DATASET_CARD.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/DATASET_CARD.md) |
+| Ethics and worldview reflection | [docs/ETHICS.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/ETHICS.md) |
+| Individual contribution | [docs/CONTRIBUTION.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/CONTRIBUTION.md) |
 
 ## Architecture
 
@@ -67,7 +68,7 @@ answer the two questions every generative product should be able to answer:
 | Training | 40 epochs, Adam 1e-3, batch 128 | 25 epochs, Adam + one-cycle (peak 2e-3), batch 128, grad-clip 1 |
 | Sampling | one decoder pass | 10–400 strided reverse steps (default 50) |
 
-Why each choice, and the derivation of both objectives: [docs/THEORY.md](docs/THEORY.md).
+Why each choice, and the derivation of both objectives: [docs/THEORY.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/THEORY.md).
 
 ## Endpoints
 
@@ -86,8 +87,8 @@ Why each choice, and the derivation of both objectives: [docs/THEORY.md](docs/TH
 
 ## Evaluation methodology
 
-**Setup** ([`scripts/evaluate.py`](scripts/evaluate.py), results in
-[`docs/experiments/evaluation.json`](docs/experiments/evaluation.json)):
+**Setup** ([`scripts/evaluate.py`](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/scripts/evaluate.py), results in
+[`docs/experiments/evaluation.json`](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/experiments/evaluation.json)):
 
 - **Generated:** 1,000 images per model from the deployed checkpoints, with fixed seeds
   (DDPM: 100 strided reverse steps).
@@ -238,7 +239,7 @@ public and none of them contains pixels.
 A named harm (fabricated photographic evidence), the technical mitigations GenStudio
 builds and their limits, watermarking and why it is described rather than built,
 governance measures, and a Christian-worldview reflection on stewardship:
-**[docs/ETHICS.md](docs/ETHICS.md)**.
+**[docs/ETHICS.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/ETHICS.md)**.
 
 ## Run locally
 
@@ -317,4 +318,4 @@ tests/                 see "Tests and CI"
 
 Halo Group D2 lists one member: every part of GenStudio was designed, built, tested,
 deployed and documented by me. The full task list is in
-[docs/CONTRIBUTION.md](docs/CONTRIBUTION.md).
+[docs/CONTRIBUTION.md](https://github.com/lukehoyle2004/CST-435-Repo/blob/main/Deep-Learning/Project-Templates/Topic_7_gen-it/docs/CONTRIBUTION.md).
